@@ -40,7 +40,6 @@ class IdempotencyService(
             val body = objectMapper.readValue(cached.responseBody, responseType)
             return ResponseEntity.status(cached.responseStatus).body(body)
         }
-
         val response = action()
 
         try {

@@ -1,97 +1,154 @@
-# OpenEx 3.0 — Week 1: Core Engine & DB Integrity
+# OpenEx 3.0 - A Simulated Crypto Exchange & AI Trading Terminal
 
-This is the Week 1 deliverable: a Kotlin/Spring Boot backend with a strict
-double-entry ledger, JWT auth, idempotent order creation, and an in-memory
-price-time-priority matching engine.
+A lightweight, simulated crypto exchange built as a 3-week capstone project, using a fully open-source microservices architecture: a Kotlin/Spring Boot trading engine, a React real-time UI, and a Python/LangChain AI trading assistant powered by a local Ollama model.
+
+## Demo
+
+Live demo: https://openex3.vercel.app
+
+- Register an account and deposit simulated funds into your wallet
+- Place buy/sell orders and watch the order book update in real time
+- Open the floating AI chat widget and ask about your balance or the market
 
 ## Prerequisites
 
-- JDK 17+
-- Docker + Docker Compose
-- (Optional but recommended) IntelliJ IDEA Community Edition
+- Docker Desktop (with Docker Compose)
+- [Ollama](https://ollama.com/download) installed on the host machine
+- Node.js 18+ (only needed if running the frontend outside Docker, see below)
+
+## One-time setup
+
+1. **Start the stack, then pull the model into the running Ollama container (first time only):**
+```bash
+docker compose up -d --build
+docker exec -it openex-ollama ollama pull llama3.2
+```
+
+2. **Clone the repo and enter the project root:**
+```bash
+cd openex3
+```
+
+## Running the full stack
+
+The backend, database, cache, and AI service all start with a single command:
+
+```bash
+docker compose up -d --build
+```
+
+This will:
+- Start Postgres and Redis, and wait for both to report healthy
+- Build and start the Kotlin backend once the database is healthy (runs Flyway migrations automatically)
+- Build and start the Python AI service once the backend is healthy
+- All four containers include health checks (`docker ps` will show `(healthy)` for each)
+
+Check everything is up:
+```bash
+docker ps
+```
+
+**Note on first build:** the very first `docker-compose up` will take several minutes since it downloads base images and installs dependencies. Subsequent runs are much faster due to Docker's layer caching.
+
+### Running the frontend
+
+The frontend is fully containerized and starts automatically with the rest of the stack - no separate steps needed. It's served by nginx on port 80, which also reverse-proxies API, WebSocket, and AI service requests so the browser only ever talks to `http://localhost`.
+
+## Service ports
+
+| Service | Port | Purpose |
+|---|---|---|
+| Frontend (nginx) | 80 | React trading terminal |
+| Backend (Kotlin) | 8080 | REST API, JWT auth, WebSocket order book |
+| Python AI Service | 5000 | Market data API, AI chat |
+| Postgres | 5432 | Primary database |
+| Redis | 6379 | Idempotency key cache |
+| Ollama | 11434 | Local LLM inference (container, internal only) |
 
 ## Day-by-day map of this repo
+
+### Week 1 - Core Engine & DB Integrity (Kotlin)
 
 | Day | What it added | Where to look |
 |---|---|---|
 | 1 | Project skeleton, Docker Compose, CI | `backend/build.gradle.kts`, `docker-compose.yml`, `.github/workflows/ci.yml` |
-| 2 | Double-entry ledger | `db/migration/V1__init_ledger_schema.sql`, `service/LedgerService.kt`, `LedgerServiceTest.kt` |
+| 2 | Double-entry ledger | `db/migration/V1__init_ledger_schema.sql`, `service/LedgerService.kt` |
 | 3 | JWT auth + wallet deposit | `security/`, `controller/AuthController.kt`, `controller/WalletController.kt` |
-| 4 | Orders + idempotency | `db/migration/V3__orders_and_idempotency.sql`, `service/IdempotencyService.kt`, `controller/OrderController.kt` |
-| 5 | Matching engine | `service/MatchingEngineService.kt`, `MatchingEngineServiceTest.kt` |
+| 4 | Orders + idempotency | `service/IdempotencyService.kt`, `controller/OrderController.kt` |
+| 5 | Matching engine | `service/MatchingEngineService.kt` |
 
-## First-time setup
+### Week 2 - Real-Time Streaming & UI (React)
 
-1. Generate the Gradle wrapper (needed for CI and for running without a local Gradle install):
-   ```bash
-   cd backend
-   gradle wrapper --gradle-version 8.9
-   ```
-   (If you don't have Gradle installed, install it once via `sdk install gradle` or `brew install gradle`, or download it from gradle.org — you only need it this one time to generate the wrapper.)
+| Day | What it added | Where to look |
+|---|---|---|
+| 6 | Spring WebSockets, order book broadcasting | `config/WebSocketConfig.kt`, `controller/OrderBookController.kt` |
+| 7 | React scaffolding, routing, Zustand state | `frontend/src/App.jsx`, `frontend/src/store/authStore.js` |
+| 8 | Login/register UI, wallet dashboard | `frontend/src/pages/Login.jsx`, `frontend/src/pages/Dashboard.jsx` |
+| 9 | Order execution forms, idempotency headers | `frontend/src/components/OrderForm.jsx` |
+| 10 | Live order book rendering | `frontend/src/components/OrderBook.jsx`, `frontend/src/hooks/useOrderBookSocket.js` |
 
-2. Start Postgres + Redis:
-   ```bash
-   docker compose up -d postgres redis
-   ```
+### Week 3 - Analytics & Agentic AI (Python)
 
-3. Run the backend:
-   ```bash
-   cd backend
-   ./gradlew bootRun
-   ```
-   Flyway will run the migrations automatically on startup. Check `http://localhost:8080/api/health`.
+| Day | What it added | Where to look |
+|---|---|---|
+| 11 | Flask API, market simulator (Pandas/NumPy) | `python-service/app/market_simulator.py` |
+| 12 | Ollama + LangChain chat, financial persona | `python-service/app/chat_agent.py` |
+| 13 | Agentic tool calling (real wallet lookup) | `python-service/app/wallet_tool.py` |
+| 14 | Chart.js market chart, floating chat UI | `frontend/src/components/MarketChart.jsx`, `frontend/src/components/ChatWidget.jsx` |
+| 15 | Docker health checks, full-stack cold start, this README | `docker-compose.yml` |
 
-4. Run the full test suite (uses an in-memory H2 database, no Docker needed):
-   ```bash
-   cd backend
-   ./gradlew test
-   ```
-
-## Manually proving Day 3 (JWT login + deposit) with curl
+## Manually proving the AI agent works (curl)
 
 ```bash
-# Register
+# Register a user
 curl -X POST http://localhost:8080/api/auth/register \
   -H "Content-Type: application/json" \
   -d '{"email":"me@example.com","password":"supersecret1"}'
 
-# Login (copy the "token" from the response)
-curl -X POST http://localhost:8080/api/auth/login \
-  -H "Content-Type: application/json" \
-  -d '{"email":"me@example.com","password":"supersecret1"}'
-
-# Deposit 250 USD (replace <TOKEN>)
+# Deposit funds (replace <TOKEN> with the token from registration)
 curl -X POST http://localhost:8080/api/wallets/deposit \
   -H "Authorization: Bearer <TOKEN>" \
   -H "Content-Type: application/json" \
-  -d '{"currency":"USD","amount":250.00}'
+  -d '{"currency":"USD","amount":2500}'
 
-# Check balances
-curl http://localhost:8080/api/wallets -H "Authorization: Bearer <TOKEN>"
+# Ask the AI assistant about your balance - it calls the Kotlin API live
+curl -X POST http://localhost:5000/api/chat \
+  -H "Authorization: Bearer <TOKEN>" \
+  -H "Content-Type: application/json" \
+  -d '{"message":"What is my USD balance?"}'
 ```
 
-## Manually proving Day 4 (idempotency) with curl
+The AI's reply should quote the real, current balance - proof the LangChain agent is genuinely calling the tool rather than guessing.
 
-Run this exact command twice with the same `Idempotency-Key` — you'll get
-the identical response both times, and only one row in the `orders` table:
+## Running tests
 
 ```bash
-curl -X POST http://localhost:8080/api/orders \
-  -H "Authorization: Bearer <TOKEN>" \
-  -H "Idempotency-Key: 11111111-1111-1111-1111-111111111111" \
-  -H "Content-Type: application/json" \
-  -d '{"side":"BUY","type":"LIMIT","price":50000.00,"quantity":0.01}'
+cd backend
+./gradlew test
 ```
 
-## Git workflow for the week (per the SDLC rules in the brief)
+Uses an in-memory H2 database, no Docker required.
+
+## Git workflow (per the SDLC rules in the brief)
+
+Feature-branch workflow, Conventional Commits, PR required for every merge into `main`, CI must pass before merge.
 
 ```
-feature/project-scaffolding        (Day 1)
-feature/double-entry-ledger        (Day 2)
-feature/jwt-auth-and-wallet        (Day 3)
-feature/order-idempotency          (Day 4)
-feature/matching-engine            (Day 5)
+feature/project-scaffolding (Week 1, Day 1)
+feature/double-entry-ledger (Week 1, Day 2)
+feature/jwt-auth-and-wallet (Week 1, Day 3)
+feature/order-idempotency (Week 1, Day 4)
+feature/matching-engine (Week 1, Day 5)
+feature/websocket-orderbook (Week 2, Day 6)
+feature/react-scaffold (Week 2, Days 7-10)
+feature/market-simulator (Week 3, Days 11-15)
 ```
 
-Each branch → PR into `main` → CI must pass → review → merge. Suggested
-final PR title for the week, matching the brief: **`feat(core): matching engine and ledger integration`**.
+PR titles matching the brief's requirements:
+- `feat(core): matching engine and ledger integration` (Week 1)
+- `feat(ui): real-time order book integration` (Week 2)
+- `feat(ai): agentic trading assistant` (Week 3)
+
+## Known design decisions
+
+- **Ollama and the frontend are both fully containerized**, started with everything else via a single `docker compose up -d --build`. The model must be pulled once into the running container (see setup above) since it isn't baked into the image.
