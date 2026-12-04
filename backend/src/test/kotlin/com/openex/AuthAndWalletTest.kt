@@ -47,7 +47,7 @@ class AuthAndWalletTest {
         val email = "trader-${UUID.randomUUID()}@openex.test"
 
         // 1. Register
-        val registerResult = mockMvc.post("/api/auth/register") {
+        mockMvc.post("/api/auth/register") {
             contentType = MediaType.APPLICATION_JSON
             content = objectMapper.writeValueAsString(RegisterRequest(email, "supersecret1"))
         }.andExpect { status { isCreated() } }.andReturn()
